@@ -1,0 +1,4 @@
+interface:
+  display_name: "MathPaperVerifier"
+  short_description: "Start program-driven manuscript verification"
+  default_prompt: "Use $math-paper-verifier to establish this manuscript's parameters and start its program-controlled verification run."

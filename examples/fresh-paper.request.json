@@ -1,0 +1,14 @@
+{
+  "title": "New manuscript edition",
+  "source_root": "/absolute/manuscript-project",
+  "entrypoint": "paper.tex",
+  "execution": "pipelined",
+  "source_mode": "tex",
+  "novelty_mode": "research",
+  "scope": "whole-paper",
+  "proof_route": "required",
+  "check_novelty": true,
+  "fresh_manuscript": true,
+  "lean_project": "/absolute/blank-managed-formalization-task",
+  "agent_component": "codex.exec"
+}

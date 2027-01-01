@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>PersonalMathResearch · 研究工作台</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/workbench.css">
+  <link rel="stylesheet" href="/assets/vendor/katex/katex.min.css">
+  <script defer src="/assets/vendor/katex/katex.min.js"></script>
+  <script defer src="/assets/vendor/katex/contrib/auto-render.min.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到研究内容</a>
+  <header class="workspace-header">
+    <div class="workspace-masthead">
+      <a href="/" class="brand"><span class="brand-mark">∴</span><span>PersonalMath<span class="brand-sub">RESEARCH WORKBENCH</span></span></a>
+      <span id="breadcrumb-role" class="sr-only">总览</span>
+      <div class="topbar-actions"><span id="connection" class="connection" role="status">正在连接</span><button id="pause" class="quiet">暂停同步</button><button id="refresh" class="icon-button" aria-label="立即刷新" title="立即刷新">↻</button><button class="workspace-button" id="workspace-button" aria-label="工作区与接入方式">工作区 <span aria-hidden="true">↗</span></button></div>
+    </div>
+    <nav id="role-nav" aria-label="四个研究子项目"></nav>
+  </header>
+  <div class="shell">
+    <main id="main" tabindex="-1" aria-busy="true">
+      <div class="loading-state">正在读取研究记录…</div>
+    </main>
+    <footer><span>PersonalMathResearch · Codex</span><span id="last-update">等待首次同步</span></footer>
+  </div>
+  <dialog id="preview"><div class="dialog-head"><div><span class="eyebrow">研究文件</span><h2 id="preview-title"></h2></div><div class="dialog-actions"><a id="preview-open" class="button secondary" target="_blank" rel="noopener">新窗口打开 ↗</a><a id="preview-download" class="button secondary" download>下载</a><button id="preview-close" class="icon-button" aria-label="关闭文件预览">×</button></div></div><div id="preview-content"></div></dialog>
+  <dialog id="workspace-dialog"><div class="dialog-head"><h2>工作区与接入方式</h2><button id="workspace-close" class="icon-button" aria-label="关闭工作区说明">×</button></div><div id="workspace-content"></div></dialog>
+  <div id="toast" role="status" hidden></div>
+  <script type="module" src="/assets/app.js"></script>
+</body>
+</html>

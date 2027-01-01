@@ -1,0 +1,783 @@
+{
+  "schema": "mpv-spec-audit/1",
+  "policy": "mpv-paper/2",
+  "normative_source": "vendor/pmr_v1/docs/VERIFIER-SPEC.md",
+  "requirements": [
+    {
+      "id": "1.1",
+      "requirement": "任务范围",
+      "evidence": "冻结的目标、局部节点、必要前置及路线要求",
+      "program": "校验范围和必审目标，局部原证明须绑定实际 Lean 证据",
+      "agent": "确认是陈述、指定原证、整篇还是改稿复核。补齐实际上下文",
+      "reader": "任务范围、必审原证、可复用前置和缺项",
+      "implementation": [
+        "src/mathpaperverifier/project.py",
+        "src/mathpaperverifier/components/source.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "EngineTests.test_program_starts_and_dispatches_subprocess_agents_without_outer_agent_commands"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "1.2",
+      "requirement": "材料与版本",
+      "evidence": "TeX 主文件和相关输入、所用 PDF 或页图、清单与哈希",
+      "program": "检查交接和冻结文件，按页渲染指定 PDF",
+      "agent": "核对 TeX 与 PDF 的数学内容、宏、公式、图和附录",
+      "reader": "版本摘要、已核页数、页图、审查结果",
+      "implementation": [
+        "src/mathpaperverifier/components/source.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "EngineTests.test_intake_renders_each_real_pdf_page_and_binds_extracted_text"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "1.3",
+      "requirement": "缺件及影响",
+      "evidence": "缺件或歧义的定位、用途、直接受影响目标",
+      "program": "按陈述和证明边计算阻塞与下游路径",
+      "agent": "判断材料的数学用途与直接前置关系",
+      "reader": "缺件、分维度路径和范围外的条目",
+      "implementation": [
+        "src/mathpaperverifier/core/readiness.py",
+        "src/mathpaperverifier/workflow.py",
+        "src/mathpaperverifier/runtime/engine.py"
+      ],
+      "regressions": [
+        "BundleContracts.test_missing_material_blocks_only_selected_dependency_paths"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "1.4",
+      "requirement": "接手和交接",
+      "evidence": "原问题或终稿、交接文件、已有 Lean 和审查版本",
+      "program": "校验交接包、选入的文件及对应输入哈希。保存版本关联",
+      "agent": "核对候选是否适用于原问题，旧证据是否适用于新稿",
+      "reader": "交接来源、当前版本、反馈对象和可用历史证据",
+      "implementation": [
+        "src/mathpaperverifier/core/handoff.py",
+        "src/mathpaperverifier/project.py",
+        "src/mathpaperverifier/components/revision.py",
+        "src/mathpaperverifier/components/delivery.py"
+      ],
+      "regressions": [
+        "BundleContracts.test_handoff_validates_exact_bytes_and_unlisted_files"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "2.1",
+      "requirement": "数学项漏登",
+      "evidence": "原文清单、正文定义、未编号数学项、用途和独立审查",
+      "program": "核对清单、节点和证据是否相互匹配，检查已登记覆盖",
+      "agent": "阅读全文，发现漏项，区分证明义务和背景",
+      "reader": "全文覆盖、正文定义及具体缺项。覆盖率列明范围",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/source.py"
+      ],
+      "regressions": [
+        "EngineTests.test_review_rework_is_program_routed_and_preserves_independent_census"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "2.2",
+      "requirement": "一个编号多个主张",
+      "evidence": "经独立清点的子项、原文位置、各自的 Lean 目标",
+      "program": "冻结子项清单，校验各目标证书并计算已证、反驳和待核的分母",
+      "agent": "列出双向陈述、存在、唯一、构造等实质成分",
+      "reader": "总数及逐子项的原文、Lean 和审查结果",
+      "implementation": [
+        "src/mathpaperverifier/core/obligations.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_compound_claim_cannot_omit_second_local_goal"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "2.3",
+      "requirement": "编号和身份",
+      "evidence": "稳定 ID、打印编号、TeX 标签、冻结摘录",
+      "program": "核对 ID、补充编号、摘录及历史编号占用",
+      "agent": "确认实际条目及跨版本对应",
+      "reader": "打印编号、TeX 标签和定位歧义",
+      "implementation": [
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/core/source.py",
+        "src/mathpaperverifier/components/revision.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_ambiguous_quote_needs_offsets_and_hashes_actual_utf8_bytes"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "2.4",
+      "requirement": "依赖角色",
+      "evidence": "节点及陈述、证明、背景关系，必要时附具体引用处",
+      "program": "校验依赖角色、目标、环路和已登记的使用处",
+      "agent": "确定隐式前提和真实数学作用",
+      "reader": "不同作用的依赖路径和证据",
+      "implementation": [
+        "src/mathpaperverifier/core/source.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "EngineTests.test_inventory_rejects_cycles_and_mismatched_source"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "2.5",
+      "requirement": "图冻结与补登记",
+      "evidence": "新旧图、原文片段、独立审查和触发项",
+      "program": "冻结图版本，从新旧图计算受影响节点",
+      "agent": "补登概念或边，独立复核变化范围",
+      "reader": "图版本、变化和待审路径",
+      "implementation": [
+        "src/mathpaperverifier/core/store.py",
+        "src/mathpaperverifier/core/revision.py",
+        "src/mathpaperverifier/components/nodes.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_removed_dependency_still_selects_the_old_dependant"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "3.1",
+      "requirement": "假设和结论保真",
+      "evidence": "冻结条款、实际 Lean 类型或命题定义、对照与反译",
+      "program": "核对条款、已审 Lean 声明和实际摘录，验收结构化差异",
+      "agent": "判断对象、量词、假设、模型和结论的含义",
+      "reader": "逐条原文、Lean 和强弱或等价判断",
+      "implementation": [
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/bindings.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "EngineTests.test_proof_binding_detects_changed_helpers_but_ignores_unused_additions"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "3.2",
+      "requirement": "模型与定义保真",
+      "evidence": "定义体、所用结构和可验证的模型桥接",
+      "program": "校验实际定义、绑定类型、桥接证书与复核",
+      "agent": "判断桥接保留哪些结构、在何范围能转换",
+      "reader": "原文模型、Lean 表示、桥接及覆盖范围",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_identified_nonvacuity_risk_requires_the_right_check"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "3.3",
+      "requirement": "构造和见证",
+      "evidence": "指定构造、对象或算法及实质性质",
+      "program": "核对当前所映射的定义与类型及登记的构造证书",
+      "agent": "判断是否验证了指定见证、唯一性及规定的性质",
+      "reader": "构造证据及遗漏的子项",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_construction_requires_actual_witness_not_only_existential_statement"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "3.4",
+      "requirement": "条件使主张变空或预设结论",
+      "evidence": "原文代表性实例或边界，实际 Lean 中的实例化证据",
+      "program": "对已登记的范围或边界风险强制检查实例证书",
+      "agent": "判断哪些原文允许的对象可能被排除、哪些条件预设待证性质",
+      "reader": "失配条件及见证，或待核范围",
+      "implementation": [
+        "src/mathpaperverifier/core/obligations.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_identified_nonvacuity_risk_requires_the_right_check"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "3.5",
+      "requirement": "独立反译与直接核对",
+      "evidence": "Lean 专用反译材料、自然语言反译及独立复核",
+      "program": "核对不同会话、实际声明和两项复核结果",
+      "agent": "反译实际代码，独立对照原文与代码、原文与反译",
+      "reader": "原文、Lean、反译和分开的判断依据",
+      "implementation": [
+        "src/mathpaperverifier/components/codex.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "FullExecutionTests.test_seven_stages_use_real_lean_and_synthetic_reviews_never_accept"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "3.6",
+      "requirement": "主干交接及冻结",
+      "evidence": "通过的接口、当前工程、审计环境和证明实际类型",
+      "program": "接手和完成分别核对主干，完成时用 Lean 检查目标",
+      "agent": "识别需要重审的定义、构造或范围改变",
+      "reader": "主干状态、证明状态与回到 Step 3 的原因",
+      "implementation": [
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/bindings.py",
+        "src/mathpaperverifier/components/nodes.py"
+      ],
+      "regressions": [
+        "NodeVersionExecution.test_parallel_merge_conflict_rebase_and_selective_version_inheritance"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "4.1",
+      "requirement": "原文实质步骤",
+      "evidence": "冻结的原文步骤、前置结果、Lean 对应片段和实际证明",
+      "program": "核对步骤、范围、引用和片段的绑定及完整性",
+      "agent": "确认步骤所用前提、推理内容与遗漏情形",
+      "reader": "原文步骤及对应的 Lean 片段和独立意见",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "FullExecutionTests.test_seven_stages_use_real_lean_and_synthetic_reviews_never_accept"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "4.2",
+      "requirement": "定位依赖的实际作用",
+      "evidence": "步骤映射、实际证明体和可追踪的辅助声明。争议步可有单独的局部目标",
+      "program": "对照局部路径，区分类型引用，核对局部证明或反驳的类型和所声明的依赖",
+      "agent": "核对依赖在哪一步起何作用，局部前提是否当时已经建立",
+      "reader": "依赖路径、目标证据、条件和复核",
+      "implementation": [
+        "src/mathpaperverifier/core/obligations.py",
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/readiness.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_missing_source_premise_is_rejected_before_lean"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "4.3",
+      "requirement": "原证判断与另证",
+      "evidence": "当前原证、Lean 证明、关键推理差异及两项独立结论",
+      "program": "分别校验原证和路线审查，按接稿路线要求生成状态",
+      "agent": "独立判定原证正确性和是否更换实质方法",
+      "reader": "同一陈述的 Lean 结果、原证判断和路线",
+      "implementation": [
+        "src/mathpaperverifier/core/dispositions.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_alternate_proof_does_not_automatically_refute_original"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "4.4",
+      "requirement": "精确反驳",
+      "evidence": "原命题或局部目标、满足相应前提的反例或准确否定、回执",
+      "program": "核对冻结目标与否定类型、实际检查和独立审查，追踪影响",
+      "agent": "确认见证符合原条件并判断反驳范围",
+      "reader": "反驳哪一步或哪条命题，证据和下游影响",
+      "implementation": [
+        "src/mathpaperverifier/core/dispositions.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_exact_original_repair_local_negation_and_wrong_goal"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "4.5",
+      "requirement": "并行和合并",
+      "evidence": "分支基线、冻结主干、文件范围、实际回执和分支复核",
+      "program": "检查任务领取、基线、独立审查和合并前后范围",
+      "agent": "选择并行与复用策略，整合同一数学目标",
+      "reader": "分支进度、缺失前置、合并检查和相关意见",
+      "implementation": [
+        "src/mathpaperverifier/workflow.py",
+        "src/mathpaperverifier/core/merge.py",
+        "src/mathpaperverifier/components/nodes.py",
+        "src/mathpaperverifier/runtime/engine.py"
+      ],
+      "regressions": [
+        "NodeVersionExecution.test_parallel_merge_conflict_rebase_and_selective_version_inheritance"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "4.6",
+      "requirement": "小修、实质补证和命题修订",
+      "evidence": "原稿问题、修订文本及版本、目标、修订步骤和当前检查与复核",
+      "program": "核对新旧绑定、冻结主干、修订步及补充引理的实际检查和使用路径",
+      "agent": "判断原证问题、核心方法是否保存、增补的数学实质",
+      "reader": "原稿、修订句、对应 Lean、复验范围及状态",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/dispositions.py",
+        "src/mathpaperverifier/core/interface_history.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_verified_local_repair_preserves_original_error_and_exact_scope",
+        "MigrationContracts.test_source_gap_needs_checked_local_completion_in_addition_to_new_whole_proof",
+        "MigrationContracts.test_unrelated_literature_finding_cannot_excuse_a_proof_route_or_certify_invalidity"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "A.1",
+      "requirement": "出处准确",
+      "evidence": "被引结果的版本、页或编号、原文陈述及勘误",
+      "program": "核对冻结出处和使用位置，记录可获得性",
+      "agent": "核对确切结论、归属、版本和二手引证",
+      "reader": "出处已定位、来源待补或归因问题",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "BundleContracts.test_document_revision_compares_bytes_when_file_and_locator_stay_same"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "A.2",
+      "requirement": "每次实际适用",
+      "evidence": "每个使用处、方向、实例化、前提配对及结论衔接",
+      "program": "核对每个前提都有记录、使用处定位及独立意见",
+      "agent": "判断前提是否在本步成立及所用转换是否成立",
+      "reader": "每处的适用性、缺少的条件和理由",
+      "implementation": [
+        "src/mathpaperverifier/core/obligations.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "BundleContracts.test_each_citation_occurrence_has_its_own_premises_and_consequence"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "A.3",
+      "requirement": "证明范围和条件传播",
+      "evidence": "外部 Lean 声明、实际使用的方向或特例，或显式条件参数",
+      "program": "核对有证声明及编译依赖、公开参数和下游覆盖",
+      "agent": "判断另证、特例及原引用各自的数学作用",
+      "reader": "外部证明状态、范围及条件性结果",
+      "implementation": [
+        "src/mathpaperverifier/components/conditional.py",
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_conditional_goal_must_be_exact_implication"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "A.4",
+      "requirement": "关键引用的局部 Lean 义务",
+      "evidence": "本步上下文、实例化假设的目标、证明或反例及结论桥接",
+      "program": "从关键路径、缺前提或非平凡桥接算出必做目标",
+      "agent": "确认上下文、实例化及推理可用性",
+      "reader": "每次使用的前提证明、反例及衔接",
+      "implementation": [
+        "src/mathpaperverifier/core/obligations.py",
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/dispositions.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_exact_original_repair_local_negation_and_wrong_goal"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "B.1",
+      "requirement": "作者实际声称的贡献",
+      "evidence": "贡献原话、主结果及所登记公开问题和各子问题的原文",
+      "program": "核对贡献、主结果、子问题和审查结论之间的绑定",
+      "agent": "判断已证定理支持作者表述到哪里",
+      "reader": "作者说法、各子问题的覆盖、对应结论和超出部分",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/briefs.py"
+      ],
+      "regressions": [
+        "BundleContracts.test_original_open_problem_cannot_omit_a_subproblem"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "B.2",
+      "requirement": "与最接近工作比较",
+      "evidence": "旧结果的确切陈述、证明情况与已确认的数学关系",
+      "program": "核对候选、原文、关系、依据和审查关联",
+      "agent": "比较模型、假设、见证、结论、构造和证明方向",
+      "reader": "先例、特例、推广、不同路线或待核",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/history.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_history_builds_source_only_baseline_and_rejects_lake_injection"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "B.3",
+      "requirement": "检索范围与公开时间",
+      "evidence": "出处、时间凭证、查询、已读材料、待查线索",
+      "program": "校验引用、日期格式、版本及范围记录",
+      "agent": "核查结果出现在哪一版，查找术语变体及原始来源",
+      "reader": "实际查证边界和可能影响结论的缺项",
+      "implementation": [
+        "src/mathpaperverifier/core/manuscript.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/history.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_history_builds_source_only_baseline_and_rejects_lake_injection"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "B.4",
+      "requirement": "关键比较的 Lean 证据",
+      "evidence": "固定的历史陈述、证明、版本、背景与比较目标",
+      "program": "分开构建和重放，核对实际导入、历史声明与依赖路径",
+      "agent": "核查版本与原证明、背景及桥接或见证的含义",
+      "reader": "历史范围、实际比较证书、依赖和见证边界",
+      "implementation": [
+        "src/mathpaperverifier/components/history.py",
+        "src/mathpaperverifier/components/lean.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_history_builds_source_only_baseline_and_rejects_lake_injection"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "5.1",
+      "requirement": "核对实际覆盖",
+      "evidence": "最终项目、模块和声明清单、构建、隔离重建、类型审计和内核重放回执",
+      "program": "对照 Lake 配置的源码根目录、模块实测位置及重放载入",
+      "agent": "查明布局异常、缺目标和覆盖边界",
+      "reader": "各检查及其目标和实际覆盖",
+      "implementation": [
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/bindings.py"
+      ],
+      "regressions": [
+        "FullExecutionTests.test_seven_stages_use_real_lean_and_synthetic_reviews_never_accept"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "5.2",
+      "requirement": "检查信任及跳过项",
+      "evidence": "源码、环境中的传递依赖、公理与重放覆盖",
+      "program": "扫描占位符及信任旁路，审计传递公理，核对实际重放及跳过项",
+      "agent": "解释外部数学依赖及影响",
+      "reader": "公理、占位符、跳过项及受影响结果",
+      "implementation": [
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "FullExecutionTests.test_seven_stages_use_real_lean_and_synthetic_reviews_never_accept"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "5.3",
+      "requirement": "复用机器回执",
+      "evidence": "同一运行的既有回执、原机器输入与新计划",
+      "program": "逐项确认机器输入和实际覆盖，重新绑定回执",
+      "agent": "判断新稿的语义、原证或映射哪些需要重审",
+      "reader": "何项沿用，何项重新执行或复核",
+      "implementation": [
+        "src/mathpaperverifier/components/audit_cache.py",
+        "src/mathpaperverifier/core/inheritance.py"
+      ],
+      "regressions": [
+        "NodeVersionExecution.test_parallel_merge_conflict_rebase_and_selective_version_inheritance"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "5.4",
+      "requirement": "审查独立性和范围",
+      "evidence": "当前稿件、项目、回执、审查对象、实际审查身份和意见",
+      "program": "检查精确覆盖、版本与适用的独立身份要求",
+      "agent": "核对原稿数学及实际 Lean，指出未决分歧",
+      "reader": "审查范围、明确结论、特殊备注和待人审状态",
+      "implementation": [
+        "src/mathpaperverifier/components/codex.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/core/store.py"
+      ],
+      "regressions": [
+        "EngineTests.test_reused_worker_session_cannot_claim_independent_evidence"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "6.1",
+      "requirement": "核验完成及判定",
+      "evidence": "精确授权范围、得到的支持或反驳、待办及最终审查",
+      "program": "生成通过、确证问题后结案或阶段性回执",
+      "agent": "核查总体结论与各项证据一致",
+      "reader": "当前范围、通过项、确证问题、待核项",
+      "implementation": [
+        "src/mathpaperverifier/core/dispositions.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/components/acceptance.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_a_gap_description_is_not_a_lean_refutation"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "6.2",
+      "requirement": "问题位置和归因",
+      "evidence": "原文、实际 Lean、文献或工具证据，以及影响",
+      "program": "验证跨类型关联、同点复检及前后 Lean 声明，计算影响",
+      "agent": "区分原稿、引用、翻译、环境及证据缺失",
+      "reader": "问题、关联、影响、前后源码及独立意见",
+      "implementation": [
+        "src/mathpaperverifier/core/dispositions.py",
+        "src/mathpaperverifier/components/lean.py",
+        "src/mathpaperverifier/core/interface_history.py",
+        "src/mathpaperverifier/components/revision.py"
+      ],
+      "regressions": [
+        "MigrationContracts.test_statement_preserving_class_cannot_smuggle_new_assumptions",
+        "InterfaceRevisions.test_definition_retranslation_retains_both_actual_types_and_final_independent_classification"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "6.3",
+      "requirement": "改稿、改代码或换文献",
+      "evidence": "可比基线、两版原文、Lean、依赖及文献",
+      "program": "比较新旧状态，列陈述和证明路径及逐处引用、贡献复核项",
+      "agent": "核对变化的数学含义和文献证据还能否适用",
+      "reader": "触发项、路径、旧证据的复用范围",
+      "implementation": [
+        "src/mathpaperverifier/core/revision.py",
+        "src/mathpaperverifier/core/handoff.py",
+        "src/mathpaperverifier/components/revision.py"
+      ],
+      "regressions": [
+        "NodeVersionExecution.test_parallel_merge_conflict_rebase_and_selective_version_inheritance"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "6.4",
+      "requirement": "候选和实际需修改",
+      "evidence": "程序选出的节点、维度、路径及独立决定",
+      "program": "检查候选皆有当前处置，证据不足时按已知范围保守追加",
+      "agent": "判定无需修改、已复核、需修订或待定",
+      "reader": "陈述与证明的候选数及已判定需修改的条目数",
+      "implementation": [
+        "src/mathpaperverifier/core/revision.py",
+        "src/mathpaperverifier/core/policy.py",
+        "src/mathpaperverifier/presentation.py"
+      ],
+      "regressions": [
+        "NodeVersionExecution.test_parallel_merge_conflict_rebase_and_selective_version_inheritance"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "6.5",
+      "requirement": "返回正确步骤",
+      "evidence": "当前未通过的证据、影响与下一次复核所需材料",
+      "program": "从实际阻塞生成返回步骤和待办",
+      "agent": "决定重做范围、顺序和可同时推进的工作",
+      "reader": "可定位的待办和继续入口",
+      "implementation": [
+        "src/mathpaperverifier/runtime/engine.py",
+        "src/mathpaperverifier/core/store.py",
+        "src/mathpaperverifier/core/policy.py"
+      ],
+      "regressions": [
+        "EngineTests.test_recovery_preserves_attempts_and_finishes_only_ready_work"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "7.1",
+      "requirement": "同版交付",
+      "evidence": "选中版本的验收回执、PDF、Lean 源码、索引和清单",
+      "program": "核对交付版本及文件绑定，读取当前版本正式导出",
+      "agent": "检查实际展示的文件与验收一致",
+      "reader": "同版图、源码、文献、审查和离线下载",
+      "implementation": [
+        "src/mathpaperverifier/components/delivery.py",
+        "src/mathpaperverifier/readmodel.py",
+        "src/mathpaperverifier/cli.py",
+        "src/mathpaperverifier/core/bindings.py"
+      ],
+      "regressions": [
+        "FullExecutionTests.test_seven_stages_use_real_lean_and_synthetic_reviews_never_accept"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "7.2",
+      "requirement": "双向定位",
+      "evidence": "PDF 页和编号、Lean 声明与行号、冻结摘录",
+      "program": "校验定位和嵌入，使用相同映射双向导航",
+      "agent": "在实际离线文件验证定位和歧义回退",
+      "reader": "连续 PDF、完整 Lean 文件、高亮及待核定位",
+      "implementation": [
+        "src/mathpaperverifier/readmodel.py",
+        "src/mathpaperverifier/assets/reader.js",
+        "src/mathpaperverifier/assets/reader.css"
+      ],
+      "regressions": [
+        "browser/check.mjs"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "7.3",
+      "requirement": "离线阅读与复现",
+      "evidence": "自包含 HTML、固定依赖、归档源码或 ZIP 和实际回执",
+      "program": "校验文件并从归档隔离重建，核对重放范围及所用脚本的 Step 5 计划哈希",
+      "agent": "打开离线报告核对双向定位，提供所需的固定依赖",
+      "reader": "包完整性、复现入口和实际重跑回执",
+      "implementation": [
+        "src/mathpaperverifier/components/delivery.py",
+        "src/mathpaperverifier/components/portable.py",
+        "src/mathpaperverifier/core/bindings.py"
+      ],
+      "regressions": [
+        "ActualClosure.test_local_source_dependencies_relocate_after_archive_extraction"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "7.4",
+      "requirement": "用时、token 与数学覆盖",
+      "evidence": "阶段计时、Agent 会话活动区间、可观测用量及覆盖分母",
+      "program": "按会话与阶段分别计算活动窗口，汇总证据覆盖",
+      "agent": "记录实际起止并解释空白区间及并行活动",
+      "reader": "阶段与各 Agent 用时、可观测 token 和覆盖",
+      "implementation": [
+        "src/mathpaperverifier/presentation.py",
+        "src/mathpaperverifier/runtime/usage.py",
+        "src/mathpaperverifier/runtime/process.py",
+        "src/mathpaperverifier/monitoring.py"
+      ],
+      "regressions": [
+        "EngineTests.test_missing_token_counters_are_not_reported_as_zero"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    },
+    {
+      "id": "7.5",
+      "requirement": "主要结果与阅读入口",
+      "evidence": "已登记主要结果、编号及同一版本的原文对应",
+      "program": "生成三种图、编号状态清单及主结果标记",
+      "agent": "核对真正承载贡献的结果及其状态",
+      "reader": "首屏问题、主要结果、待办和证据入口。技术细节按需展开",
+      "implementation": [
+        "src/mathpaperverifier/readmodel.py",
+        "src/mathpaperverifier/assets/reader.js",
+        "src/mathpaperverifier/assets/reader.css"
+      ],
+      "regressions": [
+        "browser/check.mjs"
+      ],
+      "status": "implemented_with_agent_judgment",
+      "validation": "software contract/real Lean or browser regression; no real manuscript acceptance"
+    }
+  ]
+}

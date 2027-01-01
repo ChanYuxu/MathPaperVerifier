@@ -1,0 +1,62 @@
+import Lean
+
+/- An author's foreground diagnostic session. Reuse Lean's own command snapshots
+   only for the next edit of the same file. No .olean, certificates or verdicts. -/
+open Lean
+
+private def send (kind : String) (fields : List (String × Json)) : IO Unit := do
+  let out ← IO.getStdout
+  out.putStrLn ("MPV-DRAFT " ++ (Json.mkObj (("kind",toJson kind) :: fields)).compress)
+  out.flush
+
+private partial def report (tree : Language.SnapshotTree) (map : FileMap) : IO Nat := do
+  let mut errors := 0
+  for msg in tree.element.diagnostics.msgLog.unreported do
+    if msg.severity == .error then errors := errors+1
+    unless msg.isSilent do
+      send "message" [("text", toJson (← msg.toString)), ("error",toJson (msg.severity == .error))]
+  for child in tree.children do
+    unless ← IO.hasFinished child.task do
+      let position := match child.reportingRange with
+        | .some r => some r
+        | _ => child.stx?.bind (·.getRange?)
+      if let some pos := position then
+        let first := map.toPosition pos.start
+        let last := map.toPosition pos.stop
+        send "progress" [("line",toJson first.line),("column",toJson first.column),
+                         ("endLine",toJson last.line),("endColumn",toJson last.column)]
+    errors := errors + (← report child.get map)
+  return errors
+
+private def settings (args : List String) : IO Options := do
+  let mut opts := ({} : Options)
+  for arg in args do
+    let [name,value] := arg.splitOn "=" | throw (IO.userError "Invalid option")
+    if let some n := value.toNat? then opts := opts.set name.toName n
+    else if let some i := value.toInt? then opts := opts.set name.toName i
+    else if value == "true" || value == "false" then opts := opts.set name.toName (value == "true")
+    else throw (IO.userError "Unsupported option")
+  return Elab.async.setIfNotSet (Lean.internal.cmdlineSnapshots.set opts false) true
+
+-- Lean requires its initialization hook for imported elaborators.
+-- This program lives outside the paper project and never exports a declaration.
+unsafe def main (args : List String) : IO Unit := do
+  let fileName :: name :: rest := args | throw (IO.userError "Missing diagnostic target")
+  Lean.initSearchPath (← Lean.findSysroot)
+  Lean.enableInitializersExecution
+  let opts ← settings rest
+  let input ← IO.getStdin
+  let mut previous : Option Language.Lean.InitialSnapshot := none
+  repeat
+    let line ← input.getLine
+    if line.isEmpty then break
+    let .ok (.str text) := Json.parse line | throw (IO.userError "Expected source text")
+    let ctx := Parser.mkInputContext text fileName
+    let snapshot ← Language.Lean.process (fun header => pure (.ok {
+      imports := header.imports, isModule := header.isModule
+      mainModuleName := name.toName, opts := opts, trustLevel := 0
+    })) previous { ctx with }
+    let errors ← report (Language.toSnapshotTree snapshot) ctx.fileMap
+    let imported := (Language.Lean.waitForFinalCmdState? snapshot).isSome
+    send "finished" [("errors",toJson errors),("imported",toJson imported)]
+    previous := some snapshot

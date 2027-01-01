@@ -1,0 +1,13 @@
+{
+  "title": "Independent verification of a supplied Lean project",
+  "source_root": "/absolute/manuscript-project",
+  "entrypoint": "paper.tex",
+  "scope": "whole-paper",
+  "source_mode": "tex",
+  "execution": "external",
+  "lean_project": "/absolute/trusted-existing-lean-project",
+  "trust_project_build": false,
+  "proof_route": "required",
+  "check_novelty": true,
+  "novelty_mode": "research"
+}

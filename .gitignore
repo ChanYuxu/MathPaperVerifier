@@ -1,0 +1,27 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.runtime/
+node_modules/
+.DS_Store
+
+# Private workspace, manuscript inputs, provider settings and generated evidence
+.env
+.env.*
+.codex/
+*.pem
+*.key
+Data/
+.lake/
+runs/
+exports/
+*.sqlite*
+*.log
+*.jsonl
+*.zip
+*.pdf
+!/paper/MathPaperVerifier.pdf
+!/paper/MathPaperVerifier-ZH.pdf

@@ -1,0 +1,352 @@
+-- Generated imports and the selected local module list are supplied by the wrapper.
+import Lean
+@@PROJECT_IMPORTS@@
+
+open Lean Meta Elab Command
+
+set_option maxRecDepth 100000
+set_option maxHeartbeats 0
+
+namespace PMREnvironmentAudit
+
+def selectedModules : Array Name := @@SELECTED_MODULES@@
+def dependenciesOnly : Bool := false
+def interfacePreviewNames : Array String := #[]
+def permittedProofNames : Array String := #[]
+def inspectedDeclarations : Array String := @@INSPECTED_DECLARATIONS@@
+def statementComparisons : Array (String × String) := @@STATEMENT_COMPARISONS@@
+def statementNegations : Array (String × String) := @@STATEMENT_NEGATIONS@@
+def expectDistinct : Array (String × String) := #[]
+def rejectMismatchedComparisons : Bool := false
+
+def origin? (env : Environment) (name : Name) : Option Name := do
+  let idx ← env.getModuleIdxFor? name
+  env.allImportedModuleNames[idx.toNat]?
+
+-- Expand only project-local `abbrev` declarations. All other definitions stay
+-- explicit constants; this avoids normalizing real numbers or proof terms.
+partial def expandLocalAbbrevs (env : Environment) (e : Expr) : Expr :=
+  e.replace fun term => do
+    let .const name levels := term | none
+    let module ← origin? env name
+    if !selectedModules.contains module then none else do
+      let some (.defnInfo val) := env.find? name | none
+      if !val.hints.isAbbrev then none else
+        some (expandLocalAbbrevs env
+          (val.value.instantiateLevelParams val.levelParams levels))
+
+def kind : ConstantInfo → String
+  | .axiomInfo _ => "axiom"
+  | .defnInfo val => if val.hints.isAbbrev then "abbreviation" else "definition"
+  | .thmInfo _ => "theorem"
+  | .opaqueInfo _ => "opaque"
+  | .quotInfo _ => "quotient"
+  | .inductInfo _ => "inductive"
+  | .ctorInfo _ => "constructor"
+  | .recInfo _ => "recursor"
+
+def namesJson (names : Array Name) : Json :=
+  toJson ((names.map Name.toString).qsort (· < ·))
+
+def timedPhase (phase : String) (action : MetaM α) : MetaM α := do
+  let start ← IO.monoMsNow
+  IO.eprintln ("MPV_LEAN_PHASE start " ++ phase)
+  try
+    action
+  finally
+    let finish ← IO.monoMsNow
+    IO.eprintln ("MPV_LEAN_PHASE end " ++ phase ++ " " ++ toString (finish - start) ++ "ms")
+
+-- Preserve expression structure without expanding each shared subterm.
+structure DagState where
+  seen : ExprStructMap Nat := {}
+  nodes : Array Json := #[]
+  projectionOwners : NameSet := {}
+
+partial def exprDagVisit (e : Expr) : StateM DagState Nat := do
+  if let some index := (← get).seen[ExprStructEq.mk e]? then
+    return index
+  let node ← match e with
+    | .bvar index => pure (Json.arr #[toJson "bvar", toJson index])
+    | .fvar id => pure (Json.arr #[toJson "fvar", toJson (reprStr id.name)])
+    | .mvar id => pure (Json.arr #[toJson "mvar", toJson (reprStr id.name)])
+    | .sort level => pure (Json.arr #[toJson "sort", toJson (reprStr level)])
+    | .const name levels =>
+      pure (Json.arr #[toJson "const", toJson (reprStr name), toJson (levels.map reprStr)])
+    | .app fn arg => do
+      let fnIndex ← exprDagVisit fn
+      let argIndex ← exprDagVisit arg
+      pure (Json.arr #[toJson "app", toJson fnIndex, toJson argIndex])
+    | .lam name type body info => do
+      let typeIndex ← exprDagVisit type
+      let bodyIndex ← exprDagVisit body
+      pure (Json.arr #[toJson "lam", toJson (reprStr name), toJson typeIndex,
+        toJson bodyIndex, toJson (reprStr info)])
+    | .forallE name type body info => do
+      let typeIndex ← exprDagVisit type
+      let bodyIndex ← exprDagVisit body
+      pure (Json.arr #[toJson "forallE", toJson (reprStr name), toJson typeIndex,
+        toJson bodyIndex, toJson (reprStr info)])
+    | .letE name type value body nonDep => do
+      let typeIndex ← exprDagVisit type
+      let valueIndex ← exprDagVisit value
+      let bodyIndex ← exprDagVisit body
+      pure (Json.arr #[toJson "letE", toJson (reprStr name), toJson typeIndex,
+        toJson valueIndex, toJson bodyIndex, toJson nonDep])
+    | .lit lit => pure (Json.arr #[toJson "lit", toJson (reprStr lit)])
+    | .mdata data body => do
+      let bodyIndex ← exprDagVisit body
+      pure (Json.arr #[toJson "mdata", toJson (reprStr data), toJson bodyIndex])
+    | .proj name index body => do
+      let bodyIndex ← exprDagVisit body
+      modify fun state => { state with projectionOwners := state.projectionOwners.insert name }
+      pure (Json.arr #[toJson "proj", toJson (reprStr name), toJson index, toJson bodyIndex])
+  let index := (← get).nodes.size
+  modify fun state => { state with seen := state.seen.insert ⟨e⟩ index, nodes := state.nodes.push node }
+  return index
+
+def exprEvidence (e : Expr) : String × NameSet :=
+  let (root, state) := (exprDagVisit e).run {}
+  ((Json.mkObj [("format", toJson "lean-expr-dag/1"),
+    ("root", toJson root), ("nodes", Json.arr state.nodes)]).compress, state.projectionOwners)
+
+structure ReferenceState where
+  termsSeen : ExprStructMap Unit := {}
+  typesSeen : ExprStructMap Unit := {}
+  terms : NameSet := {}
+  types : NameSet := {}
+
+partial def visitReferences (e : Expr) (inType : Bool) : StateM ReferenceState Unit := do
+  let state ← get
+  let seen := if inType then state.typesSeen else state.termsSeen
+  let key := ExprStructEq.mk e
+  if (seen[key]?).isSome then return
+  if inType then
+    modify fun s => { s with typesSeen := seen.insert key () }
+  else
+    modify fun s => { s with termsSeen := seen.insert key () }
+  let record name := modify fun s =>
+    if inType then { s with types := s.types.insert name }
+    else { s with terms := s.terms.insert name }
+  match e with
+  | .const name _ => record name
+  | .app fn arg => visitReferences fn inType; visitReferences arg inType
+  | .lam _ type body _ => visitReferences type true; visitReferences body inType
+  | .forallE _ type body _ => visitReferences type true; visitReferences body true
+  | .letE _ type value body _ =>
+    visitReferences type true; visitReferences value inType; visitReferences body inType
+  | .mdata _ body => visitReferences body inType
+  | .proj name _ body => record name; visitReferences body inType
+  | _ => pure ()
+
+def explicitPremises : Expr → List Json
+  | .forallE name type body binder =>
+    let more := explicitPremises body
+    match binder, type.getAppFn with
+    | .default, .const head _ =>
+      Json.mkObj [("parameter", toJson name.toString), ("head", toJson head.toString)] :: more
+    | _, _ => more
+  | _ => []
+
+def returnsProp : Expr → Bool
+  | .forallE _ _ body _ => returnsProp body
+  | .sort .zero => true
+  | _ => false
+
+def compareStatement (env : Environment) (specName proofName : String) (negate : Bool := false) : MetaM Bool := do
+  let some spec := env.find? specName.toName | throwError "unknown frozen declaration: {specName}"
+  let some proof := env.find? proofName.toName | throwError "unknown proof declaration: {proofName}"
+  let levels := spec.levelParams.map Level.param
+  let expected ← if ← isProp spec.type then pure spec.type else do
+    unless returnsProp (expandLocalAbbrevs env spec.type) do
+      throwError "frozen declaration does not specify a proposition: {specName}"
+    forallTelescopeReducing spec.type fun args _ =>
+      mkForallFVars args (mkAppN (mkConst specName.toName levels) args)
+  let expected := if negate then mkApp (mkConst ``Not) expected else expected
+  if spec.levelParams.length == proof.levelParams.length && (← isProp proof.type) then
+    withTransparency .all <| isDefEq expected (proof.type.instantiateLevelParams proof.levelParams levels)
+  else pure false
+
+def comparisonJson (row : String × String × Bool) : Json :=
+  let (specName, proofName, equal) := row
+  Json.mkObj [("interface", toJson specName), ("proof", toJson proofName), ("equal", toJson equal)]
+
+def compareTypes (env : Environment) : MetaM (Array Json × Array Json) := do
+  let comparisons ← timedPhase s!"type-comparisons {statementComparisons.size}" <|
+    statementComparisons.mapM fun (spec, proof) => do
+      return (spec, proof, ← compareStatement env spec proof)
+  let negations ← timedPhase s!"negated-comparisons {statementNegations.size}" <|
+    statementNegations.mapM fun (spec, proof) => do
+      return (spec, proof, ← compareStatement env spec proof true)
+  if rejectMismatchedComparisons then
+    let wrong := comparisons.filter fun (spec, proof, equal) =>
+      equal == expectDistinct.contains (spec, proof)
+    let wrongNegated := negations.filter fun (_, _, equal) => !equal
+    if !wrong.isEmpty || !wrongNegated.isEmpty then
+      let report := Json.mkObj [("statement_comparisons", toJson (wrong.map comparisonJson)),
+                               ("statement_negations", toJson (wrongNegated.map comparisonJson))]
+      IO.eprintln ("MPV_LEAN_TYPE_REJECTED:" ++ report.compress)
+      throwError "Lean certificate comparison failed before declaration extraction"
+  return (comparisons.map comparisonJson, negations.map comparisonJson)
+
+def allReferences (term : Expr) : NameSet :=
+  let (_, refs) := (visitReferences term false).run {}
+  refs.types ++ refs.terms
+
+def declarationRangeJson (name : Name) : MetaM Json := do
+  let range := (← findDeclarationRanges? name).map fun location =>
+    let r := location.range
+    toJson #[r.pos.line, r.pos.column, r.endPos.line, r.endPos.column]
+  return range.getD Json.null
+
+def dependencyConstants (info : ConstantInfo) (expanded : Expr) : NameSet :=
+  info.getUsedConstantsAsSet ++ allReferences info.type ++ allReferences expanded
+    ++ ((info.value? (allowOpaque := true)).map allReferences).getD {}
+
+def dependencyRow (name : Name) (module : Name) (info : ConstantInfo) (expanded : Expr) : MetaM Json := do
+  let fields := [("lean_name", toJson name.toString), ("module", toJson module.toString),
+    ("dependencies", namesJson (dependencyConstants info expanded).toArray), ("source_range", ← declarationRangeJson name)]
+  if !inspectedDeclarations.contains name.toString then
+    return Json.mkObj fields
+  let proof ← isProp info.type
+  let prop := returnsProp expanded
+  let flags := [("is_proof", toJson proof), ("returns_prop", toJson prop)]
+  if proof || prop then return Json.mkObj (flags ++ fields)
+  return Json.mkObj (("type", toJson ((← ppExpr expanded).pretty 100)) :: flags ++ fields)
+
+def row (env : Environment) (name : Name) (info : ConstantInfo)
+    (module : Name) (renderedTypes : ExprStructMap String) : MetaM (Json × ExprStructMap String) := do
+  let expanded := expandLocalAbbrevs env info.type
+  let inspectPremise := permittedProofNames.contains name.toString
+  if dependenciesOnly && !inspectPremise && !(interfacePreviewNames.contains name.toString) then
+    return (← dependencyRow name module info expanded, renderedTypes)
+  let opts := (← getOptions)
+    |>.setBool `pp.all true
+    |>.setBool `pp.universes true
+    |>.setBool `pp.explicit true
+    |>.setBool `pp.fullNames true
+    |>.setBool `pp.proofs true
+    |>.setBool `pp.deepTerms true
+    |>.set `pp.maxSteps (100000000 : Nat)
+    |>.set `pp.width (120 : Nat)
+  -- The imported environment and options are fixed for every row. The exact
+  -- expression key preserves binders and metadata used by the pretty printer.
+  let (rendered, renderedTypes) ← if dependenciesOnly then pure ("", renderedTypes) else
+    match renderedTypes[ExprStructEq.mk expanded]? with
+    | some rendered => pure (rendered, renderedTypes)
+    | none => do
+      let rendered ← withOptions (fun _ => opts) do
+        return (← ppExpr expanded).pretty 120
+      pure (rendered, renderedTypes.insert ⟨expanded⟩ rendered)
+  if rendered.contains '⋯' then
+    throwError "truncated pretty-printed type: {name}"
+  let proof ← isProp info.type
+  let body := if dependenciesOnly && proof then none else info.value? (allowOpaque := true)
+  let originalEvidence := exprEvidence info.type
+  let (typeText, typeOwners) := originalEvidence
+  let (expandedText, expandedOwners) :=
+    if Expr.equal info.type expanded then originalEvidence else exprEvidence expanded
+  let bodyEvidence := body.map exprEvidence
+  let usedSet := info.getUsedConstantsAsSet ++ expanded.getUsedConstantsAsSet
+    ++ typeOwners ++ expandedOwners ++ (bodyEvidence.map Prod.snd).getD {}
+  let constructors := match info with
+    | .inductInfo ind => ind.ctors.foldl (fun s ctor => s.insert ctor) ({} : NameSet)
+    | _ => {}
+  let typeDeps := info.type.getUsedConstantsAsSet ++ expanded.getUsedConstantsAsSet
+    ++ typeOwners ++ expandedOwners ++ constructors
+  let bodyRefs := body.map (fun e => ((visitReferences e false).run {}).2) |>.getD {}
+  let axioms ← if dependenciesOnly && !inspectPremise then pure #[] else Lean.collectAxioms name
+  let dependencies := if dependenciesOnly then dependencyConstants info expanded else usedSet
+  return (Json.mkObj [
+    ("lean_name", toJson name.toString),
+    ("kind", toJson (kind info)),
+    ("module", toJson module.toString),
+    ("level_parameters", toJson (info.levelParams.map Name.toString)),
+    ("private", toJson (isPrivateName name)),
+    ("unsafe", toJson info.isUnsafe),
+    ("partial", toJson info.isPartial),
+    ("type", toJson rendered),
+    ("type_expr_repr", toJson typeText),
+    ("expanded_type_expr_repr", toJson expandedText),
+    ("body_expr_repr", (bodyEvidence.map (toJson ∘ Prod.fst)).getD Json.null),
+    ("type_dependencies", namesJson typeDeps.toArray),
+    ("body_type_dependencies", namesJson bodyRefs.types.toArray),
+    ("body_dependencies", namesJson bodyRefs.terms.toArray),
+    ("is_proof", toJson proof),
+    ("returns_prop", toJson (returnsProp expanded)),
+    ("explicit_premises", toJson (explicitPremises info.type)),
+    ("source_range", ← declarationRangeJson name),
+    ("axioms", namesJson axioms),
+    ("dependencies", namesJson dependencies.toArray)], renderedTypes)
+
+def renderBucket (env : Environment) (entries : Array (Nat × Name × ConstantInfo × Name)) :
+    MetaM (Array (Nat × Json)) := do
+  let mut renderedTypes : ExprStructMap String := {}
+  let mut output := #[]
+  for (index, name, info, module) in entries do
+    let (evidence, nextCache) ← row env name info module renderedTypes
+    renderedTypes := nextCache
+    output := output.push (index, evidence)
+  return output
+
+def renderRows (env : Environment) (entries : Array (Name × ConstantInfo × Name)) : MetaM (Array Json) := do
+  let workers := if entries.size < 40 then 1 else 4
+  let mut buckets : Array (Array (Nat × Name × ConstantInfo × Name)) := Array.replicate workers #[]
+  for index in [:entries.size] do
+    let (name, info, module) := entries[index]!
+    -- Group exact type expressions so duplicate rendering still shares a cache.
+    let bucket := info.type.hash.toNat % workers
+    buckets := buckets.modify bucket (·.push (index, name, info, module))
+  let actions := buckets.toList.map (renderBucket env)
+  let results ← if workers == 1 then actions.mapM fun job => Except.ok <$> job else MetaM.par' actions
+  let mut rows := #[]
+  for result in results do
+    match result with
+    | .ok part => rows := rows ++ part
+    | .error error => throw error
+  if rows.size != entries.size then throwError "declaration extraction omitted rows"
+  return (rows.qsort fun left right => left.1 < right.1).map Prod.snd
+
+end PMREnvironmentAudit
+
+run_cmd do
+  let output ← liftTermElabM do
+    -- The private view includes unused and compiler-generated local constants.
+    let env := (← getEnv).setExporting false
+    for module in PMREnvironmentAudit.selectedModules do
+      if !(env.allImportedModuleNames.contains module) then
+        throwError "requested project module is not imported: {module}"
+    let (comparisons, negations) ← PMREnvironmentAudit.compareTypes env
+    let mut locals := #[]
+    for (name, info) in env.constants.toList do
+      if let some module := PMREnvironmentAudit.origin? env name then
+        if PMREnvironmentAudit.selectedModules.contains module then
+          locals := locals.push (name, info, module)
+    let rows ← PMREnvironmentAudit.timedPhase s!"local-declarations {locals.size}" <|
+      PMREnvironmentAudit.renderRows env locals
+    if rows.isEmpty then
+      throwError "no project-local declarations found"
+    let mut externalEntries := #[]
+    for text in PMREnvironmentAudit.inspectedDeclarations do
+      let name := text.toName
+      let some info := env.find? name | throwError "requested declaration is unavailable: {name}"
+      let some module := PMREnvironmentAudit.origin? env name
+        | throwError "requested declaration has no imported origin: {name}"
+      if !(PMREnvironmentAudit.selectedModules.contains module) then
+        externalEntries := externalEntries.push (name, info, module)
+    let inspected ← PMREnvironmentAudit.timedPhase s!"inspected-declarations {externalEntries.size}" <|
+      PMREnvironmentAudit.renderRows env externalEntries
+    let mut external := #[]
+    for mod in env.allImportedModuleNames do
+      if !PMREnvironmentAudit.selectedModules.contains mod then
+        external := external.push (mod.toString, (← findOLean mod).toString)
+    return Json.mkObj [
+      ("extractor_schema", toJson "pmr-lean-environment-raw/1"),
+      ("requested_modules", toJson (PMREnvironmentAudit.selectedModules.map Name.toString)),
+      ("actual_imported_modules", toJson (env.allImportedModuleNames.map Name.toString)),
+      ("external_module_paths", toJson external),
+      ("inspected_declarations", toJson inspected),
+      ("statement_comparisons", toJson comparisons),
+      ("statement_negations", toJson negations),
+      ("declarations", toJson rows)]
+  liftIO <| IO.println ("PMR_LEAN_AUDIT_JSON:" ++ output.compress)

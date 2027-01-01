@@ -1,0 +1,66 @@
+-- Printing an abbreviation-expanded type as a tree can duplicate the same
+-- closed Mathlib dictionaries thousands of times. Only the displayed term
+-- gets local lets. All kernel evidence is taken from the original expression.
+structure PrintGraph where
+  sizes : ExprStructMap Nat := {}
+  repeated : ExprStructMap Unit := {}
+  order : Array Expr := #[]
+
+partial def printCost (e : Expr) : StateM PrintGraph Nat := do
+  let key := ExprStructEq.mk e
+  if let some cost := (← get).sizes[key]? then
+    if cost >= 12 && e.isApp && !e.hasLooseBVars then
+      modify fun g => { g with repeated := g.repeated.insert key () }
+    return cost
+  let cost ← match e with
+    | .app f a | .lam _ f a _ | .forallE _ f a _ =>
+      pure (min 65536 (1 + (← printCost f) + (← printCost a)))
+    | .letE _ t v b _ =>
+      pure (min 65536 (1 + (← printCost t) + (← printCost v) + (← printCost b)))
+    | .proj _ _ b | .mdata _ b => pure (1 + (← printCost b))
+    | _ => pure 1
+  modify fun g => {g with sizes := g.sizes.insert key cost, order := g.order.push e}
+  return cost
+
+def letDisplayAt (original : Expr) : MetaM Expr := do
+  if original.hasLooseBVars || original.hasMVar then return original
+  let (size, graph) := (printCost original).run {}
+  if size < 640 then return original
+  let mut names : ExprStructMap Expr := {}
+  let mut bindings : Array (Name × Expr × Expr × Expr) := #[]
+  for e in graph.order do
+    if graph.repeated.contains ⟨e⟩ then
+      if bindings.size >= 128 then return original
+      let f := mkFVar (← mkFreshFVarId)
+      let ty ← inferType e
+      let substitute := fun t => names[ExprStructEq.mk t]?
+      let n := Name.mkSimple ("mpvShared" ++ toString bindings.size)
+      bindings := bindings.push (n,ty.replace substitute,e.replace substitute,f)
+      names := names.insert ⟨e⟩ f
+  if bindings.isEmpty then return original
+  let mut out := original.replace fun t => names[ExprStructEq.mk t]?
+  for (n,ty,v,f) in bindings.reverse do
+    out := mkLet n ty v (out.abstract #[f])
+  if out.hasLooseBVars || out.hasMVar then return original
+  let mut expanded := out
+  for _ in bindings do
+    let .letE _ _ v b _ := expanded | return original
+    expanded := b.instantiate1 v
+  if !Expr.equal original expanded then return original
+  check out
+  return out
+
+
+
+def letDisplay (original : Expr) : MetaM Expr := do
+  try
+    let display ← forallTelescope original fun xs b => do
+      if !Expr.equal (← mkForallFVars xs b) original then return original
+      let body ← letDisplayAt b
+      if Expr.equal b body then return original
+      mkForallFVars xs body
+    let display ← letDisplayAt display
+    if display.hasFVar || display.hasLooseBVars || display.hasMVar then return original
+    return display
+  catch _ =>
+    return original

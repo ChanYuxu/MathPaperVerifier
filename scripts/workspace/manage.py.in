@@ -1,0 +1,215 @@
+"""Create source-bound tasks using the common Lean base and pinned package cache."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tomllib
+
+
+ROOT = Path(__file__).resolve().parent
+CACHE = ROOT.parent / "_cache/lean/v4.30.0-rc2-5450b53/packages"
+KINDS = {"paper": "Papers", "book": "Books", "theorem": "Theorems", "example": "Examples"}
+SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
+MODULE = re.compile(r"[A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*\Z")
+
+
+def load(path: Path) -> dict:
+    return json.loads(path.read_text())
+
+
+def save(path: Path, value: object) -> None:
+    path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+
+
+def git(path: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(path), *args], check=True,
+                          capture_output=True, text=True,
+                          env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"}).stdout.strip()
+
+
+def pins(manifest: dict) -> dict[str, str]:
+    return {item["name"]: item["rev"] for item in manifest["packages"] if item["type"] == "git"}
+
+
+def validate_pins(project: Path, reference: Path | None = None) -> None:
+    reference = reference or ROOT
+    if (project / "lean-toolchain").read_text().strip() != (reference / "lean-toolchain").read_text().strip():
+        raise ValueError(f"Lean toolchain differs: {project}")
+    expected = pins(load(reference / "lake-manifest.json"))
+    for name, rev in pins(load(project / "lake-manifest.json")).items():
+        if expected.get(name) != rev:
+            raise ValueError(f"Dependency revision differs: {project}: {name}")
+
+
+def check_cache() -> None:
+    for name, rev in pins(load(ROOT / "lake-manifest.json")).items():
+        package = CACHE / name
+        if git(package, "rev-parse", "HEAD") != rev:
+            raise ValueError(f"Shared cache revision differs: {name}")
+        if git(package, "status", "--porcelain=v1", "--untracked-files=no"):
+            raise ValueError(f"Shared dependency has tracked modifications: {name}")
+
+
+def link_cache(project: Path) -> None:
+    link = project / ".lake/packages"
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if link.is_symlink():
+        if link.resolve() != CACHE.resolve():
+            raise ValueError(f"An unexpected package link already exists: {link}")
+    elif link.exists():
+        raise ValueError(f"A private package directory already exists: {link}")
+    else:
+        link.symlink_to(os.path.relpath(CACHE, link.parent))
+
+
+def package_config(project: Path) -> dict:
+    config = project / "lakefile.toml"
+    if not config.is_file():
+        raise ValueError(f"Explicit TOML package metadata is required for reuse: {project}")
+    with config.open("rb") as stream:
+        return tomllib.load(stream)
+
+
+def path_entry(name: str, project: Path, destination: Path, inherited: bool = False) -> dict:
+    return {"type": "path", "name": name, "scope": "", "inherited": inherited,
+            "dir": os.path.relpath(project, destination), "configFile": "lakefile.toml",
+            "manifestFile": "lake-manifest.json"}
+
+
+def create(args: argparse.Namespace) -> Path:
+    for value in (args.slug, args.version):
+        if not SLUG.fullmatch(value):
+            raise ValueError("Task and version names must contain only letters, digits, '_' or '-'.")
+    module = args.module or "".join(part.capitalize() for part in re.split(r"[-_]", args.slug))
+    if not MODULE.fullmatch(module) or "." in module:
+        raise ValueError("The new module must be one uppercase Lean module identifier.")
+    if args.kind == "book" and not args.scope:
+        raise ValueError("A book task needs --scope specifying its chapters or sections.")
+    for imported in args.import_module:
+        if not MODULE.fullmatch(imported):
+            raise ValueError(f"Invalid Lean import: {imported}")
+    destination = ROOT / KINDS[args.kind] / args.slug / args.version
+    if destination.exists():
+        raise ValueError(f"Task already exists; no files were replaced: {destination}")
+    source = Path(args.source).expanduser().resolve() if args.source else None
+    if source and not source.is_file():
+        raise ValueError(f"Source does not exist: {source}")
+    check_cache()
+    registry = load(ROOT / "projects.json")["projects"]
+    dependencies = [("formalization_base", ROOT)]
+    library_owners = {"FormalizationBase": "formalization_base"}
+    reused = []
+    for key in args.reuse:
+        if key not in registry:
+            raise ValueError(f"Unknown reuse project: {key}")
+        project = (ROOT / registry[key]).resolve()
+        validate_pins(project)
+        config = package_config(project)
+        name = config["name"]
+        if any(existing == name for existing, _ in dependencies):
+            raise ValueError(f"Duplicate Lean package name: {name}")
+        for library in config.get("lean_lib", []):
+            library_name = library["name"]
+            if library_name in library_owners:
+                raise ValueError(f"Conflicting Lean library name: {library_name}")
+            library_owners[library_name] = name
+        dependencies.append((name, project))
+        reused.append({"id": key, "package": name, "path": os.path.relpath(project, ROOT)})
+    imports = []
+    for imported in args.import_module:
+        matches = [project / (imported.replace(".", "/") + ".lean") for _, project in dependencies]
+        matches = [path for path in matches if path.is_file()]
+        if len(matches) != 1:
+            raise ValueError(f"Import must identify one source file in the selected packages: {imported}")
+        path = matches[0]
+        imports.append({"module": imported, "file": os.path.relpath(path, ROOT),
+                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest()})
+    manifest = copy.deepcopy(load(ROOT / "lake-manifest.json"))
+    manifest["name"] = "task_" + args.slug.replace("-", "_") + "_" + args.version.replace("-", "_")
+    for item in manifest["packages"]:
+        item["inherited"] = True
+    manifest["packages"] += [path_entry(name, project, destination) for name, project in dependencies]
+    names = {item["name"] for item in manifest["packages"]}
+    for _, project in dependencies[1:]:
+        for item in load(project / "lake-manifest.json")["packages"]:
+            if item["type"] == "path" and item["name"] not in names:
+                entry = copy.deepcopy(item)
+                entry["dir"] = os.path.relpath((project / item["dir"]).resolve(), destination)
+                entry["inherited"] = True
+                manifest["packages"].append(entry)
+                names.add(item["name"])
+    lines = [f'name = {json.dumps(manifest["name"])}', 'version = "0.1.0"',
+             f'defaultTargets = [{json.dumps(module)}]', '', '[leanOptions]', 'autoImplicit = false']
+    for name, project in dependencies:
+        lines += ['', '[[require]]', f'name = {json.dumps(name)}',
+                  f'path = {json.dumps(os.path.relpath(project, destination))}']
+    lines += ['', '[[lean_lib]]', f'name = {json.dumps(module)}', '']
+    destination.mkdir(parents=True)
+    (destination / "lakefile.toml").write_text("\n".join(lines))
+    (destination / "lean-toolchain").write_text((ROOT / "lean-toolchain").read_text())
+    (destination / f"{module}.lean").write_text(
+        "\n".join(["import FormalizationBase", *[f"import {name}" for name in args.import_module],
+                    "", f"namespace {module}", "", f"end {module}", ""]))
+    save(destination / "lake-manifest.json", manifest)
+    metadata = {"schema_version": 1, "kind": args.kind, "id": args.slug, "version": args.version,
+                "scope": args.scope, "module": module, "formalization_status": "not_started",
+                "human_review": "pending", "reused_packages": reused, "reused_modules": imports}
+    if source:
+        (destination / "source").mkdir()
+        frozen = destination / "source" / source.name
+        shutil.copy2(source, frozen)
+        metadata["source"] = {"original": str(source), "frozen": str(frozen.relative_to(destination)),
+                              "sha256": hashlib.sha256(frozen.read_bytes()).hexdigest()}
+    save(destination / "task.json", metadata)
+    link_cache(destination)
+    catalog = load(ROOT / "projects.json")
+    catalog["projects"][f"{args.kind}:{args.slug}:{args.version}"] = str(destination.relative_to(ROOT))
+    save(ROOT / "projects.json", catalog)
+    print(destination)
+    return destination
+
+
+def doctor() -> None:
+    check_cache()
+    if (ROOT / ".lake/packages").resolve() != CACHE.resolve():
+        raise ValueError("The common base is not linked to its pinned cache.")
+    results = []
+    for key, relative in load(ROOT / "projects.json")["projects"].items():
+        project = ROOT / relative
+        validate_pins(project)
+        if (project / ".lake/packages").resolve() != CACHE.resolve():
+            raise ValueError(f"Project is not linked to the pinned shared cache: {project}")
+        results.append({"id": key, "path": relative, "pins": "matched"})
+    print(json.dumps({"ok": True, "base": str(ROOT), "projects": results}, indent=2))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor")
+    new = commands.add_parser("new")
+    new.add_argument("kind", choices=KINDS)
+    new.add_argument("slug")
+    new.add_argument("--version", default="v1")
+    new.add_argument("--module")
+    new.add_argument("--source")
+    new.add_argument("--scope", default="")
+    new.add_argument("--reuse", action="append", default=[])
+    new.add_argument("--import-module", action="append", default=[])
+    args = parser.parse_args()
+    try:
+        {"doctor": doctor, "new": lambda: create(args)}[args.command]()
+    except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
+        parser.exit(1, f"{error}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mathpaperverifier"
+version = "0.13.29"
+description = "Program-driven, evidence-bound mathematical manuscript verification"
+requires-python = ">=3.11"
+dependencies = ["jsonschema>=4.23,<5"]
+
+[project.scripts]
+mpv = "mathpaperverifier.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mathpaperverifier = ["assets/*", "components/*.lean.in"]

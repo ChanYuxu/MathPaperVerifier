@@ -1,0 +1,13 @@
+{
+  "title": "Exact manuscript edition",
+  "source_root": "/absolute/manuscript-project",
+  "entrypoint": "paper.tex",
+  "pdf": "paper.pdf",
+  "scope": "whole-paper",
+  "proof_route": "required",
+  "check_novelty": true,
+  "lean_project": "/absolute/managed-formalization-task",
+  "packages_dir": null,
+  "agent_component": "codex.exec",
+  "codex": {"model": "gpt-6.2-sol", "reasoning_effort": "high"}
+}

@@ -1,0 +1,60 @@
+.offline-verifier .offline-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.offline-header h1 {
+  margin: 3px 0 0;
+  font-size: clamp(16px, 2.2vw, 24px);
+  overflow-wrap: anywhere;
+}
+.offline-header .button { flex: none; }
+.offline-header-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.offline-notices { margin-bottom: 8px; }
+.offline-verifier .pdf-statement svg { display: block; width: 100%; height: auto; }
+:is(#offline-file, #offline-annotations) {
+  width: min(980px, calc(100% - 24px));
+  max-height: 86vh;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--ink);
+}
+:is(#offline-file, #offline-annotations)::backdrop { background: #20324577; }
+.offline-dialog-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.offline-dialog-head h2 { flex: 1; margin: 0; overflow-wrap: anywhere; }
+#offline-file pre { margin: 0; padding: 16px; overflow: auto; }
+#offline-file iframe { display: block; width: 100%; height: 70vh; border: 0; }
+
+#offline-annotations { width: min(600px, calc(100% - 24px)); }
+.offline-annotations-body { padding: 14px 16px 16px; }
+.offline-annotations-body label { display: block; font-size: 12px; font-weight: 650; margin-bottom: 4px; }
+.offline-annotation-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; margin-bottom: 12px; }
+.offline-annotation-fields select { width: 100%; padding: 6px 8px; }
+#offline-note-text {
+  width: 100%;
+  min-height: 110px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  resize: vertical;
+  font: inherit;
+  color: var(--ink);
+}
+#offline-note-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.offline-annotation-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.offline-annotation-actions [hidden] { display: none; }
+[data-note-delete]:disabled { cursor: default; }
+.offline-annotations-body [role="status"] { margin-top: 4px; }
+.offline-verifier [data-paper-open] { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+@media (max-width: 540px) {
+  .offline-verifier .offline-header { flex-wrap: wrap; gap: 5px; }
+}

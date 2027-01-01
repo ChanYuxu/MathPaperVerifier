@@ -1,0 +1,3 @@
+interface:
+  display_name: "Math Verifier"
+  short_description: "Audit exact sources, proofs and Lean evidence"

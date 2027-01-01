@@ -1,0 +1,66 @@
+<header class="topbar">
+  <div class="wrap head-inner">
+    <div class="brand">MathPaperVerifier</div>
+    <nav aria-label="Paper verification">
+      <button data-tab="overview" data-icon="graph">Overview</button>
+      <button data-tab="reader" data-icon="code">Paper &amp; Lean</button>
+      <button data-tab="literature" data-icon="book">Literature</button>
+      <button data-tab="reviews" data-icon="check">Review</button>
+    </nav>
+    <button id="qa-toggle" class="with-ico" data-icon="spark">Assistant</button>
+  </div>
+</header>
+<main class="wrap">
+  <div class="mast">
+    <div class="heading"><div id="edition"></div><h1 id="title"></h1></div>
+    <div id="state"></div>
+  </div>
+  <div id="summary"></div>
+  <details id="recovery" hidden></details>
+  <div id="phase-strip" class="surface"></div>
+  <details id="monitor">
+    <summary class="with-ico" data-icon="pulse">Time &amp; tokens</summary>
+    <div id="phase-detail"></div><div id="stages"></div><div id="resources"></div>
+  </details>
+  <section id="overview">
+    <div id="checks-summary" aria-label="Verification progress"></div>
+    <div id="checks-detail" hidden></div>
+    <section id="network" class="surface" aria-label="Dependency graph">
+      <div class="toolbar">
+        <h2 class="with-ico" data-icon="graph">Dependency graph</h2>
+        <div id="counts"></div>
+        <div id="graph-modes" aria-label="Graph view">
+          <button data-graph="main">Main results</button><button data-graph="simple">Numbered</button>
+          <button data-graph="full">Full</button><button data-graph="lean">Lean</button>
+          <button data-graph="diff">Differences</button><button data-graph="impact">Changes</button>
+        </div>
+        <button type="button" id="expand-graph" data-icon="expand" title="Expand graph" aria-label="Expand graph" aria-pressed="false"></button>
+      </div>
+      <div id="graph-tools" hidden>
+        <div class="graph-search" data-icon="search"><input id="graph-search" type="search" autocomplete="off" aria-label="Find an item" placeholder="Find an item" aria-controls="graph-hits"><div id="graph-hits" hidden></div></div>
+        <span id="graph-caption" aria-live="polite"></span>
+        <div class="trace-tools"><button data-trace="up">Upstream</button><button data-trace="both">Both</button><button data-trace="down">Downstream</button><button data-trace="clear">Clear</button></div>
+        <div class="zoom-tools"><button data-zoom="out" aria-label="Zoom out">−</button><button data-zoom="reset" title="Reset zoom">100%</button><button data-zoom="in" aria-label="Zoom in">+</button><button data-zoom="fit">Fit</button></div>
+      </div>
+      <div id="graph" tabindex="0"></div>
+      <div class="graph-foot"><div class="legend"><span>Statement</span><span>Proof</span><span>Context</span><span>Indirect</span></div><div id="graph-version"></div></div>
+    </section>
+    <h2 class="with-ico" data-icon="list">Items</h2>
+    <div id="node-list" class="surface"></div>
+    <details><summary>Tasks and errors</summary><div id="jobs"></div></details>
+  </section>
+  <section id="reader" hidden>
+    <aside id="files"></aside>
+    <div class="reading-workspace">
+      <div id="reader-heading"></div>
+      <div class="mobile-panes" aria-label="Layout">
+        <button data-pane-mode="paper" aria-pressed="false">Paper</button>
+        <button data-pane-mode="both" aria-pressed="true">Split</button>
+        <button data-pane-mode="lean" aria-pressed="false">Lean</button>
+      </div>
+      <div id="reading-panes" data-pane="both"><div id="paper"></div><div id="splitter" role="separator" aria-label="Resize paper and Lean panes" tabindex="0"></div><div id="lean"></div></div>
+    </div>
+  </section>
+  <section id="literature" hidden></section>
+  <section id="reviews" hidden></section>
+</main>

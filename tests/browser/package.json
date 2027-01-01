@@ -1,0 +1,6 @@
+{
+  "name": "mathpaperverifier-browser-checks",
+  "private": true,
+  "type": "module",
+  "devDependencies": {"@playwright/test": "1.65.1"}
+}

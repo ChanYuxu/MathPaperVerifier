@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace · MathPaperVerifier</title>
+<link rel="stylesheet" href="/theme.css"><link rel="stylesheet" href="/workbench.css">
+<script src="/ui.js" defer></script><script src="/workbench.js" defer></script></head>
+<body>
+<header class="topbar"><div class="wrap head-inner">
+  <div class="brand">MathPaperVerifier</div>
+  <span class="local" id="signal" role="status">Connecting</span>
+  <button type="button" id="new" class="primary with-ico" data-icon="plus">New verification</button>
+</div></header>
+<main class="wrap">
+  <section class="hero">
+    <svg id="wave" viewBox="0 0 770 160" preserveAspectRatio="none" aria-hidden="true"></svg>
+    <h1>Papers</h1>
+    <p id="counts">Loading papers…</p>
+  </section>
+  <div id="alert" role="status" hidden></div>
+  <section class="filters" aria-label="Filter tasks">
+    <div id="groups">
+      <button type="button" data-group="all" aria-pressed="true">All <span></span></button>
+      <button type="button" data-group="live">Running <span></span></button>
+      <button type="button" data-group="waiting">Needs attention <span></span></button>
+      <button type="button" data-group="complete">Finished <span></span></button>
+    </div>
+    <label class="finder" data-icon="search"><input type="search" id="search" placeholder="Search papers or versions" aria-label="Search tasks"></label>
+  </section>
+  <div id="tasks" aria-live="polite"></div>
+
+</main>
+<dialog id="create"><form id="prepare">
+<div class="head"><h2>New verification</h2><button type="button" data-close aria-label="Close">×</button></div>
+<label class="upload"><span class="with-ico" data-icon="upload">Manuscript</span><input name="manuscript" type="file" required accept=".tex,.pdf,.zip"></label>
+<small>Upload a .tex file, a TeX project (.zip) or a PDF.</small>
+<label>Paper title<input name="title" maxlength="250" required></label>
+<div class="pair"><label>Workflow<select name="mode"><option value="pipelined">Parallel</option><option value="sequential">Sequential</option><option value="external">Verify existing Lean project</option><option value="scoped">Local proof check</option></select></label>
+<label>Stop after<select name="until"><option value="delivery">Full delivery</option><option value="formalization">Candidate project</option><option value="verification">Verification</option></select></label></div>
+<div id="extern" hidden><label>Existing Lean project ZIP<input name="lean" type="file" accept=".zip"></label><label class="check"><input name="trust" type="checkbox">I trust this project and allow local execution of its Lake build scripts</label></div>
+<label id="scoped" hidden>Enter one claim or proof step per line<textarea name="targets" rows="3"></textarea></label>
+<details><summary>Advanced settings</summary>
+<label>ZIP main file path<input name="entrypoint" placeholder="Auto-detect"></label>
+<label>Additional PDF<input type="file" name="pdf" accept=".pdf"></label>
+<label class="check"><input type="checkbox" name="edition">Verify this PDF edition page by page</label>
+<div class="pair"><label>Model<input name="model" value="gpt-6.2-sol"></label>
+<label>Reasoning<select name="effort"><option>high</option><option>medium</option><option>low</option><option>xhigh</option><option>max</option></select></label></div>
+<div class="pair"><label>Concurrency<input name="workers" type="number" min="3" max="32" placeholder="Automatic"></label>
+<label>Novelty review<select name="novelty"><option value="research">Search public literature</option><option value="formal">Include historical Lean comparison</option><option value="off">Skip novelty review</option></select></label></div>
+</details>
+<p class="muted">Preflight saves the source and plan locally without calling a model. Starting verification uses your local Codex CLI account.</p>
+<div class="foot"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save and preview</button></div>
+</form></dialog>
+<dialog id="confirm"><div class="head"><h2>Review plan</h2><button type="button" data-close aria-label="Close">×</button></div>
+<div id="plan"></div><div class="foot"><button type="button" data-close>Start later</button><button type="button" id="launch" class="primary">Start verification</button></div></dialog>
+<dialog id="review"><form id="issue">
+<div class="head"><h2>New local review</h2><button type="button" data-close aria-label="Close">×</button></div>
+<label>Item<select name="node" required></select></label>
+<label>Review type<select name="intent"><option value="challenge">Recheck statement or proof</option><option value="repair">Check and attempt repair</option><option value="supplement">Check additional sources</option></select></label>
+<label>Question and evidence<textarea name="question" required rows="5" maxlength="4000"></textarea></label>
+<label>Additional files<input type="file" name="supplement" accept=".tex,.pdf,.zip"></label>
+<p class="muted">Creates a separate version and keeps the original verdict. Local review cannot approve the entire paper.</p>
+<div class="foot"><button type="button" data-close>Cancel</button><button type="submit" class="primary">Save and preview</button></div>
+</form></dialog>
+</body></html>
